@@ -2202,6 +2202,7 @@ begin
 
   { Quick Search/Filter page }
   gQuickSearchOptions.Diacritics := True;
+  gQuickSearchOptions.RegExpr := False;
   gQuickSearchOptions.Match := [qsmBeginning, qsmEnding];
   gQuickSearchOptions.Items := qsiFilesAndDirectories;
   gQuickSearchOptions.SearchCase := qscInsensitive;
@@ -3250,6 +3251,7 @@ begin
         Exclude(gQuickSearchOptions.Match, qsmEnding);
       gQuickSearchOptions.SearchCase := TQuickSearchCase(GetValue(Node, 'Case', Integer(gQuickSearchOptions.SearchCase)));
       gQuickSearchOptions.Items := TQuickSearchItems(GetValue(Node, 'Items', Integer(gQuickSearchOptions.Items)));
+      gQuickSearchOptions.RegExpr := GetValue(Node, 'RegExpr', gQuickSearchOptions.RegExpr);
     end;
     Node := Root.FindNode('QuickFilter');
     if Assigned(Node) then
@@ -3906,6 +3908,7 @@ begin
     SetValue(Node, 'MatchEnding', qsmEnding in gQuickSearchOptions.Match);
     SetValue(Node, 'Case', Integer(gQuickSearchOptions.SearchCase));
     SetValue(Node, 'Items', Integer(gQuickSearchOptions.Items));
+    SetValue(Node, 'RegExpr', gQuickSearchOptions.RegExpr);
     Node := FindNode(Root, 'QuickFilter', True);
     SetValue(Node, 'AutoHide', gQuickFilterAutoHide);
     SetValue(Node, 'SaveSessionModifications', gQuickFilterSaveSessionModifications);

@@ -10,7 +10,7 @@ uses
   DCBasicTypes,
   uFileSourceOperation,
   uFileSourceListOperation,
-  fQuickSearch,uMasks;
+  fQuickSearch, uMasks, uRegExprW, DCConvertEncoding;
 
 type
   TFileViewWorkType = (fvwtNone,
@@ -128,6 +128,10 @@ type
 
     class function InternalMatchesFilter(const fs: IFileSource; aDisplayFile: TDisplayFile;
       const aMasks: TMaskList; const aFilterOptions: TQuickSearchOptions): Boolean;overload;
+
+    class function InternalMatchesFilter(const fs: IFileSource; aDisplayFile: TDisplayFile;
+      const aRegExpr: TRegExprW; aRegValid, aHasFilter: Boolean;
+      const aFilterOptions: TQuickSearchOptions): Boolean;overload;
 
 
   protected
@@ -804,6 +808,42 @@ begin
     Result := False;
 end;
 
+class function TFileListBuilder.InternalMatchesFilter(
+  const fs: IFileSource;
+  aDisplayFile: TDisplayFile;
+  const aRegExpr: TRegExprW;
+  aRegValid, aHasFilter: Boolean;
+  const aFilterOptions: TQuickSearchOptions): Boolean;
+var
+  AFile: TFile;
+begin
+  AFile := aDisplayFile.FSFile;
+  if (gShowSystemFiles = False) and fs.IsSystemFile(AFile) and (AFile.Name <> '..') then
+    Result := True
+  else if gIgnoreListFileEnabled and MatchesMaskListEx(AFile, glsIgnoreList) then
+    Result := True
+  else if aHasFilter then
+  begin
+    Result := True;
+
+    if (AFile.Name = '..') or (AFile.Name = '.') then
+      Result := False
+    else if (aFilterOptions.Items = qsiFiles) and
+            (AFile.IsDirectory or AFile.IsLinkToDirectory) then
+      Result := False
+    else if (aFilterOptions.Items = qsiDirectories) and
+            not AFile.IsDirectory and not AFile.IsLinkToDirectory then
+      Result := False
+    else if aRegValid and Assigned(aRegExpr) then
+    begin
+      if aRegExpr.Exec(CeUtf8ToUtf16(aDisplayFile.DisplayName)) then
+        Result := False;
+    end;
+  end
+  else
+    Result := False;
+end;
+
 class function TFileListBuilder.PrepareFilter(const aFileFilter: String;
                                               const aFilterOptions: TQuickSearchOptions): String;
 var
@@ -846,6 +886,8 @@ var
   I: Integer;
   AFilter: Boolean;
   Masks: TMaskList;
+  RegExpr: TRegExprW;
+  RegValid, HasFilter: Boolean;
   AOptions: TMaskOptions = [moPinyin];
 begin
   filteredDisplayFiles.Clear;
@@ -855,8 +897,40 @@ begin
     AOptions += [moCaseSensitive];
 
   if Assigned(allDisplayFiles) then
-  try
-    Masks:= TMaskList.Create(aFileFilter, ';,', AOptions);
+  begin
+    if aFilterOptions.RegExpr then
+    begin
+      HasFilter := aFileFilter <> EmptyStr;
+      RegValid := False;
+      RegExpr := TRegExprW.Create;
+      try
+        if HasFilter then
+        begin
+          RegExpr.ModifierI := (aFilterOptions.SearchCase <> qscSensitive);
+          try
+            RegExpr.Expression := CeUtf8ToUtf16(aFileFilter);
+            RegExpr.Compile;
+            RegValid := True;
+          except
+            on ERegExpr do
+              RegValid := False;
+          end;
+        end;
+
+        for I := 0 to allDisplayFiles.Count - 1 do
+        begin
+          AFilter := InternalMatchesFilter(fs, allDisplayFiles[I], RegExpr, RegValid, HasFilter, aFilterOptions);
+          if not AFilter then
+            filteredDisplayFiles.Add(allDisplayFiles[I]);
+        end;
+      finally
+        RegExpr.Free;
+      end;
+      Exit;
+    end;
+
+    try
+      Masks:= TMaskList.Create(aFileFilter, ';,', AOptions);
 
     for I := 0 to Masks.Count - 1 do
     begin
@@ -877,8 +951,9 @@ begin
       if not AFilter then
         filteredDisplayFiles.Add(allDisplayFiles[I]);
     end;
-  finally
-    Masks.Free;
+    finally
+      Masks.Free;
+    end;
   end;
 end;
 

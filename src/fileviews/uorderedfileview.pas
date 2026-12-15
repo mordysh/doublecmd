@@ -126,7 +126,7 @@ uses
   LCLProc, Math, Forms, Graphics,
   DCStrUtils,
   DCOSUtils, 
-  uLng, uGlobs, uMasks, uDCUtils,
+  uLng, uGlobs, uMasks, uDCUtils, uRegExprW, DCConvertEncoding,
   uFileSourceProperty,
   uPixMapManager,
   uFileViewWorker,
@@ -647,6 +647,8 @@ var
   Result: Boolean;
   AFile: TFile;
   Masks: TMaskList;
+  RegExpr: TRegExprW;
+  RegValid: Boolean;
   AOptions: TMaskOptions = [moPinyin];
 
   function NextIndexWrap(Index: PtrInt): PtrInt;
@@ -695,20 +697,41 @@ begin
   end;
 
   StopIndex := Index;
+  Masks := nil;
+  RegExpr := nil;
+  RegValid := False;
   try
-    if (not SearchOptions.Diacritics) then
-      AOptions += [moIgnoreAccents];
-
-    if (SearchOptions.SearchCase = qscSensitive) then
-      AOptions += [moCaseSensitive];
-
-    Masks:= TMaskList.Create(SearchTerm, ';,', AOptions);
-
-    for I := 0 to Masks.Count - 1 do
+    if SearchOptions.RegExpr then
     begin
-      S:= Masks.Items[I].Template;
-      S:= TFileListBuilder.PrepareFilter(S, SearchOptions);
-      Masks.Items[I].Template:= S;
+      if SearchTerm = EmptyStr then
+        Exit;
+      RegExpr := TRegExprW.Create;
+      RegExpr.ModifierI := (SearchOptions.SearchCase <> qscSensitive);
+      try
+        RegExpr.Expression := CeUtf8ToUtf16(SearchTerm);
+        RegExpr.Compile;
+        RegValid := True;
+      except
+        on ERegExpr do
+          Exit;
+      end;
+    end
+    else
+    begin
+      if (not SearchOptions.Diacritics) then
+        AOptions += [moIgnoreAccents];
+
+      if (SearchOptions.SearchCase = qscSensitive) then
+        AOptions += [moCaseSensitive];
+
+      Masks:= TMaskList.Create(SearchTerm, ';,', AOptions);
+
+      for I := 0 to Masks.Count - 1 do
+      begin
+        S:= Masks.Items[I].Template;
+        S:= TFileListBuilder.PrepareFilter(S, SearchOptions);
+        Masks.Items[I].Template:= S;
+      end;
     end;
 
     try
@@ -726,9 +749,17 @@ begin
            not AFile.IsLinkToDirectory then
           Result := False;
 
-        // Match the file name and Pinyin letter
-        if not (Masks.Matches(FFiles[Index].DisplayName)) then
-          Result := False;
+        if SearchOptions.RegExpr then
+        begin
+          if not (RegValid and RegExpr.Exec(CeUtf8ToUtf16(FFiles[Index].DisplayName))) then
+            Result := False;
+        end
+        else
+        begin
+          // Match the file name and Pinyin letter
+          if not (Masks.Matches(FFiles[Index].DisplayName)) then
+            Result := False;
+        end;
 
         if Result then
         begin
@@ -763,6 +794,7 @@ begin
       until Index = StopIndex;
     finally
       Masks.Free;
+      RegExpr.Free;
     end;
   except
     on EConvertError do; // bypass

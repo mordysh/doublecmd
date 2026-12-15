@@ -21,6 +21,7 @@ type
     SearchCase: TQuickSearchCase;
     Items: TQuickSearchItems;
     Diacritics: Boolean;
+    RegExpr: Boolean;
     Direction: TQuickSearchDirection;
     LastSearchMode: TQuickSearchMode;
     CancelSearchMode: TQuickSearchCancelMode;
@@ -49,6 +50,7 @@ type
     sbCaseSensitive: TSpeedButton;
     sbFiles: TSpeedButton;
     sbDirectories: TSpeedButton;
+    sbRegExpr: TSpeedButton;
     tglFilter: TToggleBox;
     procedure btnCancelClick(Sender: TObject);
     procedure edtSearchChange(Sender: TObject);
@@ -58,6 +60,7 @@ type
     procedure sbDiacriticsClick(Sender: TObject);
     procedure sbCaseSensitiveClick(Sender: TObject);
     procedure sbFilesAndDirectoriesClick(Sender: TObject);
+    procedure sbRegExprClick(Sender: TObject);
     procedure sbMatchBeginningClick(Sender: TObject);
     procedure sbMatchEndingClick(Sender: TObject);
     procedure tglFilterChange(Sender: TObject);
@@ -156,6 +159,7 @@ const
   PARAMETER_FILES                  = 'files';
   PARAMETER_DIRECTORIES            = 'directories';
   PARAMETER_FILES_DIRECTORIES      = 'filesdirectories';
+  PARAMETER_REGEX                  = 'regex';
   PARAMETER_TEXT                   = 'text';
 
   TOGGLE_VALUE = 'toggle';
@@ -180,6 +184,9 @@ begin
     Result := False;
 
   if qsOptions1.Diacritics <> qsOptions2.Diacritics then
+    Result := False;
+
+  if qsOptions1.RegExpr <> qsOptions2.RegExpr then
     Result := False;
 end;
 
@@ -400,6 +407,12 @@ begin
 
         sbFilesAndDirectoriesClick(nil);
       end
+      else if GetParamValue(Param, PARAMETER_REGEX, Value) then
+      begin
+        sbRegExpr.Down := GetBoolState(Value, sbRegExpr.Down);
+
+        sbRegExprClick(nil);
+      end
       else if GetParamValue(Param, PARAMETER_TEXT, Value) then
       begin
         edtSearch.Text := Value;
@@ -532,6 +545,7 @@ begin
   sbMatchBeginning.Down := qsmBeginning in Options.Match;
   sbMatchEnding.Down := qsmEnding in Options.Match;
   sbDiacritics.Down := Options.Diacritics;
+  sbRegExpr.Down := Options.RegExpr;
 end;
 
 procedure TfrmQuickSearch.PushFilter;
@@ -796,6 +810,17 @@ begin
   Options.Diacritics := sbDiacritics.Down;
 
   if gQuickFilterSaveSessionModifications then gQuickSearchOptions.Diacritics := Options.Diacritics;
+
+  Options.Direction := qsdNone;
+
+  DoOnChangeSearchFilter;
+end;
+
+procedure TfrmQuickSearch.sbRegExprClick(Sender: TObject);
+begin
+  Options.RegExpr := sbRegExpr.Down;
+
+  if gQuickFilterSaveSessionModifications then gQuickSearchOptions.RegExpr := Options.RegExpr;
 
   Options.Direction := qsdNone;
 

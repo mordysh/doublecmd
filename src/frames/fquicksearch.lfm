@@ -18,7 +18,7 @@ object frmQuickSearch: TfrmQuickSearch
     Height = 28
     Hint = 'Enter text to search for or filter by'
     Top = 2
-    Width = 176
+    Width = 148
     Anchors = [akTop, akLeft, akRight]
     AutoSelect = False
     BorderSpacing.Around = 2
@@ -33,7 +33,7 @@ object frmQuickSearch: TfrmQuickSearch
     AnchorSideRight.Control = pnlOptions
     AnchorSideBottom.Control = edtSearch
     AnchorSideBottom.Side = asrBottom
-    Left = 180
+    Left = 152
     Height = 28
     Hint = 'Toggle between search or filter'
     Top = 2
@@ -76,16 +76,16 @@ object frmQuickSearch: TfrmQuickSearch
     AnchorSideRight.Control = btnCancel
     AnchorSideBottom.Control = edtSearch
     AnchorSideBottom.Side = asrBottom
-    Left = 233
+    Left = 205
     Height = 28
     Top = 2
-    Width = 160
+    Width = 188
     Anchors = [akTop, akRight, akBottom]
     AutoSize = True
     BorderSpacing.Right = 4
     BevelOuter = bvNone
     ClientHeight = 28
-    ClientWidth = 160
+    ClientWidth = 188
     TabOrder = 2
     object sbMatchBeginning: TSpeedButton
       AnchorSideLeft.Control = pnlOptions
@@ -202,6 +202,26 @@ object frmQuickSearch: TfrmQuickSearch
       ShowHint = True
       ParentShowHint = False
       OnClick = sbFilesAndDirectoriesClick
+    end
+    object sbRegExpr: TSpeedButton
+      AnchorSideLeft.Control = sbDirectories
+      AnchorSideLeft.Side = asrBottom
+      AnchorSideTop.Control = sbMatchBeginning
+      AnchorSideBottom.Control = sbMatchBeginning
+      AnchorSideBottom.Side = asrBottom
+      Left = 164
+      Height = 24
+      Hint = 'Regular expression'
+      Top = 2
+      Width = 24
+      AllowAllUp = True
+      Anchors = [akTop, akLeft, akBottom]
+      BorderSpacing.Left = 4
+      Caption = '.*'
+      GroupIndex = 7
+      ShowHint = True
+      ParentShowHint = False
+      OnClick = sbRegExprClick
     end
   end
 end
