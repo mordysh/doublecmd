@@ -730,6 +730,9 @@ type
     { Private declarations }
     FMainSplitterPos: Double;
     PanelSelected: TFilePanelSelect;
+    FStartupPanel: TFilePanelSelect;
+    FStartupPanelPending: Boolean;
+    FStartupFocusPending: Boolean;
     DrivesList : TDrivesList;
     MainSplitterHintWnd: THintWindow;
     HiddenToTray: Boolean;
@@ -945,6 +948,7 @@ type
     procedure LoadTabsCommandLine(Params: TCommandLineParams);
     procedure AddTab(ANoteBook: TFileViewNotebook; aPath: String);
     {$IF DEFINED(DARWIN)}
+    procedure AppDropFiles(Sender: TObject; const FileNames: array of String);
     procedure OnNSServiceOpenWithNewTab( filenames:TStringList );
     function NSServiceMenuIsReady(): boolean;
     function NSServiceMenuGetFilenames(): TStringArray;
@@ -1196,6 +1200,8 @@ begin
   Application.MainForm.OnCloseQuery := @FormCloseQuery;
   // support closing windows with Command+W
   Application.AddOnKeyDownBeforeHandler( @GlobalMacOSKeyDownHandler );
+  // support opening/focusing files passed via macOS open -a / Finder Open With
+  Application.OnDropFiles := @AppDropFiles;
   {$ENDIF}
 
   {$IF DEFINED(LCLQT5) OR DEFINED(LCLQT6) OR DEFINED(LCLGTK3)}
@@ -2581,7 +2587,15 @@ end;
 procedure TfrmMain.frmMainAfterShow(Sender: TObject);
 begin
   OnPaint := nil;
-  if Assigned(ActiveFrame) then
+  if FStartupPanelPending then
+  begin
+    FStartupPanelPending := False;
+{$IF DEFINED(DARWIN)}
+    Application.BringToFront;
+{$ENDIF}
+    SetActiveFrame(FStartupPanel);
+  end
+  else if Assigned(ActiveFrame) then
     ActiveFrame.SetFocus
   else begin
     DCDebug('ActiveFrame = nil');
@@ -5175,6 +5189,8 @@ end;
 procedure TfrmMain.SetActiveFrame(FileView: TFileView);
 begin
   FileView.SetFocus;
+  if not FileView.Active then
+    FileView.Active := True;
   if (fspDirectAccess in FileView.FileSource.GetProperties) then
   begin
     if gTermWindow and (gTermWindowMode >= twmPerPanel) then
@@ -7397,6 +7413,9 @@ begin
     WindowState:= lastWindowState;
     BringToFront;
   end;
+{$IF DEFINED(DARWIN)}
+  Application.BringToFront;
+{$ENDIF}
 end;
 
 procedure TfrmMain.LoadTabs;
@@ -7416,13 +7435,18 @@ begin
     if (AConfig <> gConfig) then AConfig.Free;
   end;
 
-  if not CommandLineParams.ActivePanelSpecified then
+  if (not CommandLineParams.ActivePanelSpecified) and
+     (CommandLineParams.LeftPath[0] = #0) and
+     (CommandLineParams.RightPath[0] = #0) then
   begin
     CommandLineParams.ActivePanelSpecified:= True;
     CommandLineParams.ActiveRight:= gActiveRight;
   end;
 
   LoadTabsCommandLine(CommandLineParams);
+  FStartupPanel:= SelectedPanel;
+  FStartupPanelPending:= True;
+  FStartupFocusPending:= True;
 
   if gDelayLoadingTabs then
   begin
@@ -7454,8 +7478,10 @@ procedure TfrmMain.LoadTabsCommandLine(Params: TCommandLineParams);
           AFileView:= aNoteBook.ActivePage.FileView;
           if mbFileExists(aPath) then
           begin
-            if ChooseFileSource(AFileView, ExtractFileDir(aPath)) then
-              AFileView.SetActiveFilename(ExtractFileName(aPath));
+            if TFileSystemFileSource.ClassNameIs(AFileView.FileSource.ClassName) then
+              AFileView.SetCurrentPathInNewThread(ExtractFileDir(aPath), ExtractFileName(aPath))
+            else
+              AFileView.AddFileSourceInNewThread(TFileSystemFileSource.GetFileSource, aPath);
           end
           else
             ChooseFileSource(AFileView, aPath);
@@ -7478,7 +7504,11 @@ begin
       SetActiveFrame(fpRight)
     else
       SetActiveFrame(fpLeft);
-  end;
+  end
+  else if Params.LeftPath[0] <> #0 then
+    SetActiveFrame(fpLeft)
+  else if Params.RightPath[0] <> #0 then
+    SetActiveFrame(fpRight);
 
   //-- set path for active panel (if set)
   if ActiveFrame.NotebookPage is TFileViewPage then
@@ -7486,7 +7516,7 @@ begin
     LoadPanel((ActiveFrame.NotebookPage as TFileViewPage).Notebook, Params.ActivePanelPath);
   end;
 
-  ActiveFrame.SetFocus;
+  SetActiveFrame(SelectedPanel);
 end;
 
 procedure TfrmMain.AddTab(ANoteBook: TFileViewNotebook; aPath: String);
@@ -7508,6 +7538,36 @@ begin
 end;
 
 {$IF DEFINED(DARWIN)}
+procedure TfrmMain.AppDropFiles(Sender: TObject; const FileNames: array of String);
+var
+  aPath: String;
+  AFileView: TFileView;
+begin
+  if Length(FileNames) = 0 then Exit;
+  aPath := ReplaceEnvVars(ReplaceTilde(FileNames[0]));
+  if Length(aPath) = 0 then Exit;
+  if not mbFileSystemEntryExists(aPath) then
+    aPath := GetDeepestExistingPath(aPath);
+  if Length(aPath) = 0 then Exit;
+
+  DCDebug('AppDropFiles: ', aPath);
+  RestoreWindow;
+  AFileView := ActiveFrame;
+  if Assigned(AFileView) then
+  begin
+    if mbFileExists(aPath) then
+    begin
+      if TFileSystemFileSource.ClassNameIs(AFileView.FileSource.ClassName) then
+        AFileView.SetCurrentPathInNewThread(ExtractFileDir(aPath), ExtractFileName(aPath))
+      else
+        AFileView.AddFileSourceInNewThread(TFileSystemFileSource.GetFileSource, aPath);
+    end
+    else
+      ChooseFileSource(AFileView, aPath);
+    AFileView.SetFocus;
+  end;
+end;
+
 procedure TfrmMain.OnNSServiceOpenWithNewTab( filenames:TStringList );
 begin
   if Assigned(filenames) and (filenames.Count>0) then
@@ -8485,6 +8545,11 @@ end;
 
 procedure TfrmMain.AppActivate(Sender: TObject);
 begin
+  if FStartupFocusPending then
+  begin
+    FStartupFocusPending := False;
+    SetActiveFrame(FStartupPanel);
+  end;
   if Assigned(FrameLeft) then
     FrameLeft.ReloadIfNeeded;
   if Assigned(FrameRight) then

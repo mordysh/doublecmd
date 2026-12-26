@@ -17,6 +17,7 @@ uses
   {$ENDIF}
   cthreads,
   {$IFDEF DARWIN}
+  BaseUnix,
   CocoaInt,         // enable autorelease pool
   iosxwstr,
   iosxlocale,       // base on `autorelease`
@@ -260,6 +261,10 @@ begin
     else
     begin
       DCDebug('Another instance of DC is already running. Exiting.');
+      {$IF DEFINED(DARWIN)}
+      // Avoid Lazarus Cocoa FreeWidgetSet crash when exiting before Application.Run
+      fpExit(0);
+      {$ENDIF}
     end;
   end;
   uKeyboard.CleanupKeyboard;
