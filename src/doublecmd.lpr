@@ -263,6 +263,7 @@ begin
       DCDebug('Another instance of DC is already running. Exiting.');
       {$IF DEFINED(DARWIN)}
       // Avoid Lazarus Cocoa FreeWidgetSet crash when exiting before Application.Run
+      try Flush(Output); except end;
       fpExit(0);
       {$ENDIF}
     end;
